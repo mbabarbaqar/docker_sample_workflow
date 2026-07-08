@@ -1,0 +1,71 @@
+FROM ubuntu:20.04
+
+ENV OS_LOCALE="en_US.UTF-8"
+ENV DEBIAN_FRONTEND=noninteractive
+
+# Update OS and install required packages
+RUN apt-get update && \
+    apt-get upgrade -y && \
+    apt-get dist-upgrade -y && \
+    apt-get install -y \
+    apt-utils \
+    software-properties-common && \
+    add-apt-repository ppa:ondrej/php && \
+    apt-get update && \
+    apt-get install -y \
+    language-pack-en-base \
+    git \
+    vim \
+    sudo \
+    apache2 \
+    php7.2 \
+    php7.2-curl \
+    php7.2-mbstring \
+    php7.2-xml \
+    php7.2-zip \
+    php7.2-mysql \
+    php7.2-intl \
+    php7.2-dev \
+    php7.2-xdebug \
+    php7.2-redis \
+    dos2unix nodejs npm && \
+    apt-get clean
+
+# Add PHP config file to conf.d
+RUN { \
+        echo 'short_open_tag = Off'; \
+        echo 'expose_php = Off'; \
+        echo 'error_reporting = E_ALL & ~E_STRICT'; \
+        echo 'display_errors = On'; \
+        echo 'fastcgi_buffering = Off'; \
+        echo 'error_log = /usr/local/log/php/php_errors.log'; \
+        echo 'upload_tmp_dir = /tmp/'; \
+        echo 'allow_url_fopen = on'; \
+    } > /etc/php/7.2/cli/conf.d/php-config.ini
+
+# Adjust www-data user permissions for compatibility with host file systems
+RUN usermod -u 1000 www-data
+
+# Enable required Apache modules
+RUN a2enmod ssl && \
+    a2enmod rewrite
+
+# Configure Apache SSL
+RUN mkdir /etc/apache2/ssl && \
+    openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
+        -keyout /etc/apache2/ssl/selfsigned.key \
+        -out /etc/apache2/ssl/selfsigned.crt \
+        -subj "/C=US/ST=State/L=City/O=Organization/CN=localhost"
+
+# Expose HTTP and HTTPS ports
+EXPOSE 80 443
+
+# Enable default SSL site configuration
+RUN a2ensite default-ssl
+
+# Copy entrypoint scripts
+COPY ["./scripts/docker-php-entrypoint", "/usr/local/bin/"]
+COPY ["./scripts/apache2-foreground", "/usr/local/bin/"]
+
+# Define the default entrypoint
+ENTRYPOINT ["docker-php-entrypoint", "apache2-foreground"]
